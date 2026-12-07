@@ -4,6 +4,8 @@ import { env, isSupabaseConfigured } from './config/env.js';
 import { authRoutes } from './modules/auth/auth.routes.js';
 import { chatRoutes } from './modules/chat/chat.routes.js';
 import { memoryRoutes } from './modules/memory/memory.routes.js';
+import { tasksRoutes } from './modules/tasks/tasks.routes.js';
+import { attachVoiceGateway } from './modules/voice/voice.gateway.js';
 
 /**
  * Builds and configures the Fastify application instance.
@@ -31,6 +33,9 @@ export function buildServer() {
   app.register(authRoutes);
   app.register(chatRoutes);
   app.register(memoryRoutes);
+  app.register(tasksRoutes);
+
+  attachVoiceGateway(app);
 
   return app;
 }

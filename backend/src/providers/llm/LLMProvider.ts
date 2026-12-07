@@ -9,4 +9,9 @@ export interface LLMMessage {
 export interface LLMProvider {
   readonly name: 'gemini' | 'groq';
   generateReply(messages: LLMMessage[], systemPrompt: string): Promise<string>;
+  generateReplyStream(
+    messages: LLMMessage[],
+    systemPrompt: string,
+    signal?: AbortSignal
+  ): AsyncIterable<string>;
 }

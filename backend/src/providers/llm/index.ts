@@ -38,3 +38,37 @@ export async function generateWithFailover(
     throw err;
   }
 }
+
+/**
+ * Streams reply tokens from Gemini first, failing over to Groq on HTTP 429 or 503
+ * if no tokens have been emitted yet.
+ */
+export async function* generateStreamWithFailover(
+  messages: LLMMessage[],
+  systemPrompt: string,
+  signal?: AbortSignal,
+  onProviderSelected?: (provider: 'gemini' | 'groq') => void
+): AsyncIterable<string> {
+  let emitted = false;
+  try {
+    onProviderSelected?.(gemini.name);
+    for await (const token of gemini.generateReplyStream(messages, systemPrompt, signal)) {
+      emitted = true;
+      yield token;
+    }
+  } catch (err) {
+    if (!emitted && !signal?.aborted && isRetryableStatusError(err)) {
+      console.warn(
+        `[LLM Stream Failover] Gemini returned 429/503; retrying with Groq. Reason: ${
+          err instanceof Error ? err.message : String(err)
+        }`
+      );
+      onProviderSelected?.(groq.name);
+      for await (const token of groq.generateReplyStream(messages, systemPrompt, signal)) {
+        yield token;
+      }
+      return;
+    }
+    throw err;
+  }
+}

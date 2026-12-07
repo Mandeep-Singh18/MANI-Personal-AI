@@ -63,6 +63,29 @@ export async function chatRoutes(app: FastifyInstance): Promise<void> {
     return { messages: data ?? [] };
   });
 
+  app.delete('/api/conversations/:id', { preHandler: requireAuth }, async (request, reply) => {
+    const parsed = conversationParamsSchema.safeParse(request.params);
+    if (!parsed.success) {
+      return reply.code(400).send({ error: 'Invalid conversation ID' });
+    }
+
+    const user = request.user!;
+    const supabase = getSupabaseAdmin();
+
+    const { error } = await supabase
+      .from('conversations')
+      .delete()
+      .eq('id', parsed.data.id)
+      .eq('user_id', user.id);
+
+    if (error) {
+      request.log.error({ err: error }, 'Failed to delete conversation');
+      return reply.code(500).send({ error: 'Failed to delete conversation' });
+    }
+
+    return { deleted: true, id: parsed.data.id };
+  });
+
   app.post('/api/chat', { preHandler: requireAuth }, async (request, reply) => {
     const parsed = chatBodySchema.safeParse(request.body);
     if (!parsed.success) {

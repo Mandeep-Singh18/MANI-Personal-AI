@@ -1,10 +1,11 @@
 'use client';
 
-import { useEffect, useRef, useState, type KeyboardEvent } from 'react';
+import { useCallback, useEffect, useRef, useState, type KeyboardEvent } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { supabase } from '@/lib/supabase';
 import { apiFetch } from '@/lib/api';
+import { useJarvisVoice, type VoiceState } from '@/voice/useJarvisVoice';
 
 interface Conversation {
   id: string;
@@ -18,6 +19,15 @@ interface Message {
   content: string;
   provider?: string;
 }
+
+const VOICE_STATUS_LABELS: Record<VoiceState, string> = {
+  idle: '',
+  listening: 'Listening...',
+  thinking_pause: 'Waiting for pause...',
+  processing: 'JARVIS thinking...',
+  speaking: 'Speaking...',
+  error: 'Voice error',
+};
 
 export default function ChatPage() {
   const router = useRouter();
@@ -33,6 +43,57 @@ export default function ChatPage() {
   const threadEndRef = useRef<HTMLDivElement | null>(null);
   const textareaRef = useRef<HTMLTextAreaElement | null>(null);
 
+  const loadConversations = useCallback(async () => {
+    try {
+      const res = await apiFetch<{ conversations: Conversation[] }>('/api/conversations');
+      setConversations(res.conversations);
+    } catch (err) {
+      setErrorBanner(err instanceof Error ? err.message : 'Unable to reach backend.');
+    }
+  }, []);
+
+  const handleVoiceTranscript = useCallback((text: string) => {
+    setMessages((prev) => [...prev, { role: 'user', content: text }]);
+  }, []);
+
+  const handleVoiceAssistantText = useCallback((chunkText: string) => {
+    setMessages((prev) => {
+      const last = prev[prev.length - 1];
+      if (last && last.role === 'assistant' && !last.id) {
+        const updated = [...prev];
+        updated[updated.length - 1] = {
+          ...last,
+          content: `${last.content} ${chunkText}`.trim(),
+        };
+        return updated;
+      }
+      return [...prev, { role: 'assistant', content: chunkText }];
+    });
+  }, []);
+
+  const handleVoiceTurnComplete = useCallback(
+    (convId: string) => {
+      setActiveConvId(convId);
+      void loadConversations();
+    },
+    [loadConversations]
+  );
+
+  const {
+    voiceActive,
+    isRecording,
+    voiceState,
+    voiceError,
+    toggleVoice,
+    toggleRecording,
+    stopSpeaking,
+  } = useJarvisVoice({
+    conversationId: activeConvId,
+    onTranscript: handleVoiceTranscript,
+    onAssistantText: handleVoiceAssistantText,
+    onTurnComplete: handleVoiceTurnComplete,
+  });
+
   useEffect(() => {
     async function init() {
       if (!supabase) {
@@ -45,23 +106,14 @@ export default function ChatPage() {
         return;
       }
       setCheckingAuth(false);
-      loadConversations();
+      void loadConversations();
     }
-    init();
-  }, [router]);
+    void init();
+  }, [router, loadConversations]);
 
   useEffect(() => {
     threadEndRef.current?.scrollIntoView({ behavior: 'smooth' });
-  }, [messages, thinking]);
-
-  async function loadConversations() {
-    try {
-      const res = await apiFetch<{ conversations: Conversation[] }>('/api/conversations');
-      setConversations(res.conversations);
-    } catch (err) {
-      setErrorBanner(err instanceof Error ? err.message : 'Unable to reach backend.');
-    }
-  }
+  }, [messages, thinking, voiceState]);
 
   async function selectConversation(id: string) {
     setErrorBanner('');
@@ -81,6 +133,21 @@ export default function ChatPage() {
     setHistoryOpen(false);
     setErrorBanner('');
     textareaRef.current?.focus();
+  }
+
+  async function handleDeleteConversation(id: string) {
+    if (!window.confirm('Delete this conversation?')) return;
+    try {
+      setErrorBanner('');
+      await apiFetch(`/api/conversations/${id}`, { method: 'DELETE' });
+      setConversations((prev) => prev.filter((c) => c.id !== id));
+      if (activeConvId === id) {
+        setActiveConvId(null);
+        setMessages([]);
+      }
+    } catch (err) {
+      setErrorBanner(err instanceof Error ? err.message : 'Failed to delete conversation.');
+    }
   }
 
   async function handleSend() {
@@ -112,9 +179,9 @@ export default function ChatPage() {
       setActiveConvId(res.conversationId);
       setMessages((prev) => [
         ...prev,
-        { role: 'assistant', content: res.reply, provider: res.provider },
+        { id: crypto.randomUUID(), role: 'assistant', content: res.reply, provider: res.provider },
       ]);
-      loadConversations();
+      void loadConversations();
     } catch (err) {
       setErrorBanner(
         err instanceof Error ? err.message : 'Backend unavailable or rate-limited.'
@@ -127,7 +194,7 @@ export default function ChatPage() {
   function handleKeyDown(e: KeyboardEvent<HTMLTextAreaElement>) {
     if (e.key === 'Enter' && !e.shiftKey) {
       e.preventDefault();
-      handleSend();
+      void handleSend();
     }
   }
 
@@ -152,11 +219,18 @@ export default function ChatPage() {
     );
   }
 
+  const displayedError = errorBanner || voiceError;
+
   return (
     <div className="chat-shell">
       <header className="top-bar">
         <strong style={{ letterSpacing: '0.04em' }}>JARVIS</strong>
-        <div className="top-actions">
+        <div className="top-actions" style={{ flexWrap: 'wrap' }}>
+          <Link href="/tasks">
+            <button type="button" className="ghost">
+              Tasks
+            </button>
+          </Link>
           <Link href="/memories">
             <button type="button" className="ghost">
               Memories
@@ -180,13 +254,24 @@ export default function ChatPage() {
             <p className="muted">No previous conversations yet.</p>
           ) : (
             conversations.map((c) => (
-              <button
-                key={c.id}
-                className={`history-item ${c.id === activeConvId ? 'active' : ''}`}
-                onClick={() => selectConversation(c.id)}
-              >
-                {c.title}
-              </button>
+              <div key={c.id} style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
+                <button
+                  className={`history-item ${c.id === activeConvId ? 'active' : ''}`}
+                  onClick={() => selectConversation(c.id)}
+                  style={{ flex: 1 }}
+                >
+                  {c.title}
+                </button>
+                <button
+                  type="button"
+                  className="ghost"
+                  onClick={() => handleDeleteConversation(c.id)}
+                  title="Delete conversation"
+                  style={{ padding: '8px 10px' }}
+                >
+                  ×
+                </button>
+              </div>
             ))
           )}
         </div>
@@ -209,12 +294,66 @@ export default function ChatPage() {
         <div ref={threadEndRef} />
       </div>
 
-      {errorBanner && <div className="error-banner">{errorBanner}</div>}
+      {(voiceActive || isRecording || voiceState === 'processing' || voiceState === 'speaking') && (
+        <div
+          style={{
+            margin: '0 18px 8px',
+            padding: '8px 14px',
+            borderRadius: 10,
+            background: 'var(--surface)',
+            border: '1px solid var(--border)',
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'space-between',
+            gap: 10,
+          }}
+        >
+          <span className="muted" style={{ color: 'var(--text)' }}>
+            Voice Mode: <strong>{VOICE_STATUS_LABELS[voiceState]}</strong>
+          </span>
+          {(voiceState === 'speaking' || voiceState === 'processing') && (
+            <button type="button" className="ghost" onClick={stopSpeaking}>
+              Stop Speaking
+            </button>
+          )}
+        </div>
+      )}
+
+      {displayedError && <div className="error-banner">{displayedError}</div>}
 
       <div className="input-bar">
-        <div className="mic-slot" title="Voice input coming in V1.0">
-          Mic
-        </div>
+        <button
+          type="button"
+          onClick={toggleRecording}
+          style={{
+            minWidth: 64,
+            height: 44,
+            borderRadius: 999,
+            background: isRecording ? '#ef4444' : 'var(--surface-2)',
+            border: '1px solid var(--border)',
+            color: '#fff',
+            flexShrink: 0,
+          }}
+          title={isRecording ? 'Stop & Send Voice' : 'Record Voice Message'}
+        >
+          {isRecording ? 'Send' : 'Rec'}
+        </button>
+        <button
+          type="button"
+          onClick={toggleVoice}
+          style={{
+            minWidth: 52,
+            height: 44,
+            borderRadius: 999,
+            background: voiceActive ? '#ef4444' : 'var(--surface-2)',
+            border: '1px solid var(--border)',
+            color: '#fff',
+            flexShrink: 0,
+          }}
+          title={voiceActive ? 'Turn Voice Mode Off' : 'Turn Voice Mode On'}
+        >
+          {voiceActive ? 'Mic On' : 'Mic'}
+        </button>
         <textarea
           ref={textareaRef}
           rows={1}

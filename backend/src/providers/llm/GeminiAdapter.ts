@@ -48,4 +48,40 @@ export class GeminiAdapter implements LLMProvider {
     }
     return text;
   }
+
+  async *generateReplyStream(
+    messages: LLMMessage[],
+    systemPrompt: string,
+    signal?: AbortSignal
+  ): AsyncIterable<string> {
+    const ai = this.getClient();
+
+    const contents = messages
+      .filter((m) => m.role !== 'system')
+      .map((m) => ({
+        role: m.role === 'assistant' ? 'model' : 'user',
+        parts: [{ text: m.content }],
+      }));
+
+    const stream = await ai.models.generateContentStream({
+      model: GEMINI_MODEL,
+      contents,
+      config: {
+        systemInstruction: systemPrompt,
+        abortSignal: signal,
+        safetySettings: [
+          { category: HarmCategory.HARM_CATEGORY_HARASSMENT, threshold: HarmBlockThreshold.BLOCK_NONE },
+          { category: HarmCategory.HARM_CATEGORY_HATE_SPEECH, threshold: HarmBlockThreshold.BLOCK_NONE },
+          { category: HarmCategory.HARM_CATEGORY_SEXUALLY_EXPLICIT, threshold: HarmBlockThreshold.BLOCK_NONE },
+          { category: HarmCategory.HARM_CATEGORY_DANGEROUS_CONTENT, threshold: HarmBlockThreshold.BLOCK_NONE },
+        ],
+      },
+    });
+
+    for await (const chunk of stream) {
+      if (signal?.aborted) break;
+      const text = chunk.text;
+      if (text) yield text;
+    }
+  }
 }

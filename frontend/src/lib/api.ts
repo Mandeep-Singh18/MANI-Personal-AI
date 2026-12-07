@@ -16,13 +16,17 @@ export async function apiFetch<T>(path: string, options: RequestInit = {}): Prom
     throw new Error('Not authenticated');
   }
 
+  const headers: Record<string, string> = {
+    Authorization: `Bearer ${token}`,
+    ...(options.headers as Record<string, string> | undefined),
+  };
+  if (options.body !== undefined && !headers['Content-Type']) {
+    headers['Content-Type'] = 'application/json';
+  }
+
   const res = await fetch(`${BACKEND_URL}${path}`, {
     ...options,
-    headers: {
-      'Content-Type': 'application/json',
-      Authorization: `Bearer ${token}`,
-      ...(options.headers ?? {}),
-    },
+    headers,
   });
 
   if (!res.ok) {
