@@ -16,6 +16,7 @@ const envSchema = z.object({
   SUPABASE_SECRET_KEY: optionalNonEmptyString,
   GEMINI_API_KEY: optionalNonEmptyString,
   GROQ_API_KEY: optionalNonEmptyString,
+  TAVILY_API_KEY: optionalNonEmptyString,
 });
 
 const parsed = envSchema.safeParse(process.env);

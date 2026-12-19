@@ -226,6 +226,16 @@ export default function ChatPage() {
       <header className="top-bar">
         <strong style={{ letterSpacing: '0.04em' }}>JARVIS</strong>
         <div className="top-actions" style={{ flexWrap: 'wrap' }}>
+          <Link href="/coach">
+            <button type="button" className="ghost">
+              Coach
+            </button>
+          </Link>
+          <Link href="/learn">
+            <button type="button" className="ghost">
+              Learn
+            </button>
+          </Link>
           <Link href="/tasks">
             <button type="button" className="ghost">
               Tasks

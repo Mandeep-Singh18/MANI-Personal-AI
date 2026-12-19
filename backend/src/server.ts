@@ -5,6 +5,8 @@ import { authRoutes } from './modules/auth/auth.routes.js';
 import { chatRoutes } from './modules/chat/chat.routes.js';
 import { memoryRoutes } from './modules/memory/memory.routes.js';
 import { tasksRoutes } from './modules/tasks/tasks.routes.js';
+import { learningRoutes } from './modules/learning/learning.routes.js';
+import { coachRoutes } from './modules/communication/coach.routes.js';
 import { attachVoiceGateway } from './modules/voice/voice.gateway.js';
 
 /**
@@ -34,6 +36,8 @@ export function buildServer() {
   app.register(chatRoutes);
   app.register(memoryRoutes);
   app.register(tasksRoutes);
+  app.register(learningRoutes);
+  app.register(coachRoutes);
 
   attachVoiceGateway(app);
 
