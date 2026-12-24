@@ -2,6 +2,7 @@ import type { FastifyInstance } from 'fastify';
 import { z } from 'zod';
 import { getSupabaseAdmin } from '../../config/supabase.js';
 import { requireAuth } from '../../middleware/auth.js';
+import { enforceQuota } from '../../middleware/quota.js';
 import { buildSystemPrompt } from '../conversations/identity.js';
 import { generateWithFailover, type LLMMessage } from '../../providers/llm/index.js';
 import { getRelevantMemories } from '../memory/memory.repository.js';
@@ -86,7 +87,7 @@ export async function chatRoutes(app: FastifyInstance): Promise<void> {
     return { deleted: true, id: parsed.data.id };
   });
 
-  app.post('/api/chat', { preHandler: requireAuth }, async (request, reply) => {
+  app.post('/api/chat', { preHandler: [requireAuth, enforceQuota] }, async (request, reply) => {
     const parsed = chatBodySchema.safeParse(request.body);
     if (!parsed.success) {
       return reply.code(400).send({ error: 'Invalid request body', details: parsed.error.flatten() });

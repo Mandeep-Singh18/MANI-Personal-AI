@@ -7,6 +7,7 @@ import { memoryRoutes } from './modules/memory/memory.routes.js';
 import { tasksRoutes } from './modules/tasks/tasks.routes.js';
 import { learningRoutes } from './modules/learning/learning.routes.js';
 import { coachRoutes } from './modules/communication/coach.routes.js';
+import { privacyRoutes } from './modules/privacy/privacy.routes.js';
 import { attachVoiceGateway } from './modules/voice/voice.gateway.js';
 
 /**
@@ -38,6 +39,7 @@ export function buildServer() {
   app.register(tasksRoutes);
   app.register(learningRoutes);
   app.register(coachRoutes);
+  app.register(privacyRoutes);
 
   attachVoiceGateway(app);
 

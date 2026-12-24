@@ -1,6 +1,7 @@
 import type { FastifyInstance } from 'fastify';
 import { z } from 'zod';
 import { requireAuth } from '../../middleware/auth.js';
+import { enforceQuota } from '../../middleware/quota.js';
 import { listTopics, startTopic, submitStepInteraction } from './learning.service.js';
 
 const startSchema = z.object({
@@ -29,7 +30,7 @@ export async function learningRoutes(app: FastifyInstance): Promise<void> {
     }
   });
 
-  app.post('/api/learning/start', { preHandler: requireAuth }, async (request, reply) => {
+  app.post('/api/learning/start', { preHandler: [requireAuth, enforceQuota] }, async (request, reply) => {
     const parsed = startSchema.safeParse(request.body);
     if (!parsed.success) {
       return reply.code(400).send({ error: 'Invalid topic', details: parsed.error.flatten() });
@@ -47,7 +48,7 @@ export async function learningRoutes(app: FastifyInstance): Promise<void> {
     }
   });
 
-  app.post('/api/learning/:id/respond', { preHandler: requireAuth }, async (request, reply) => {
+  app.post('/api/learning/:id/respond', { preHandler: [requireAuth, enforceQuota] }, async (request, reply) => {
     const paramsParsed = idParamsSchema.safeParse(request.params);
     if (!paramsParsed.success) {
       return reply.code(400).send({ error: 'Invalid topic ID' });

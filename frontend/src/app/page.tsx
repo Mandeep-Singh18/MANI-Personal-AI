@@ -252,6 +252,11 @@ export default function ChatPage() {
           <button className="ghost" onClick={handleNewChat}>
             New Chat
           </button>
+          <Link href="/settings">
+            <button type="button" className="ghost">
+              Settings
+            </button>
+          </Link>
           <button className="ghost" onClick={handleSignOut}>
             Sign Out
           </button>

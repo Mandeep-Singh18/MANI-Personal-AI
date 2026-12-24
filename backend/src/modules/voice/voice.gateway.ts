@@ -2,6 +2,7 @@ import type { FastifyInstance } from 'fastify';
 import { WebSocketServer, type WebSocket } from 'ws';
 import { isSupabaseConfigured } from '../../config/env.js';
 import { getSupabaseAdmin } from '../../config/supabase.js';
+import { consumeUserQuota } from '../../middleware/quota.js';
 import { GroqWhisperAdapter } from '../../providers/stt/GroqWhisperAdapter.js';
 import { EdgeTtsAdapter } from '../../providers/tts/EdgeTtsAdapter.js';
 import { generateStreamWithFailover, type LLMMessage } from '../../providers/llm/index.js';
@@ -102,6 +103,12 @@ function handleVoiceConnection(app: FastifyInstance, ws: WebSocket, userId: stri
 
     if (msg.type !== 'audio_turn' && msg.type !== 'text_turn') {
       sendJson(ws, { type: 'error', message: 'Unsupported message type' });
+      return;
+    }
+
+    const quota = consumeUserQuota(userId);
+    if (!quota.allowed) {
+      sendJson(ws, { type: 'error', message: quota.reason || 'Daily quota reached' });
       return;
     }
 

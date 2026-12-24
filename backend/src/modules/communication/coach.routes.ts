@@ -1,6 +1,7 @@
 import type { FastifyInstance } from 'fastify';
 import { z } from 'zod';
 import { requireAuth } from '../../middleware/auth.js';
+import { enforceQuota } from '../../middleware/quota.js';
 import {
   finishCoachSession,
   listCoachSessions,
@@ -36,7 +37,7 @@ export async function coachRoutes(app: FastifyInstance): Promise<void> {
     }
   });
 
-  app.post('/api/coach/sessions/start', { preHandler: requireAuth }, async (request, reply) => {
+  app.post('/api/coach/sessions/start', { preHandler: [requireAuth, enforceQuota] }, async (request, reply) => {
     const parsed = startSchema.safeParse(request.body);
     if (!parsed.success) {
       return reply.code(400).send({ error: 'Invalid request body', details: parsed.error.flatten() });
@@ -59,7 +60,7 @@ export async function coachRoutes(app: FastifyInstance): Promise<void> {
     }
   });
 
-  app.post('/api/coach/sessions/:id/respond', { preHandler: requireAuth }, async (request, reply) => {
+  app.post('/api/coach/sessions/:id/respond', { preHandler: [requireAuth, enforceQuota] }, async (request, reply) => {
     const paramsParsed = idParamsSchema.safeParse(request.params);
     if (!paramsParsed.success) {
       return reply.code(400).send({ error: 'Invalid session ID' });
@@ -86,7 +87,7 @@ export async function coachRoutes(app: FastifyInstance): Promise<void> {
     }
   });
 
-  app.post('/api/coach/sessions/:id/finish', { preHandler: requireAuth }, async (request, reply) => {
+  app.post('/api/coach/sessions/:id/finish', { preHandler: [requireAuth, enforceQuota] }, async (request, reply) => {
     const paramsParsed = idParamsSchema.safeParse(request.params);
     if (!paramsParsed.success) {
       return reply.code(400).send({ error: 'Invalid session ID' });
